@@ -11,6 +11,7 @@ use Filament\Resources\Resource;
 use Filament\Tables;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Facades\Storage;
 use Filament\Resources\Pages\ViewRecord;
 
 
@@ -34,7 +35,7 @@ class PaymentResource extends Resource
                 Forms\Components\Select::make('billing_period_id')
                     ->label('Periode')
                     ->relationship('billingPeriod', 'id')
-                    ->getOptionLabelFromRecordUsing(fn ($record) => $record->period_name)
+                    ->getOptionLabelFromRecordUsing(fn($record) => $record->period_name)
                     ->required(),
                 Forms\Components\TextInput::make('amount')
                     ->label('Jumlah')
@@ -46,7 +47,16 @@ class PaymentResource extends Resource
                 Forms\Components\FileUpload::make('proof_image')
                     ->label('Bukti Pembayaran')
                     ->image()
-                    ->directory('payment-proofs'),
+                    ->disk('public')
+                    ->directory('payment-proofs')
+                    ->visibility('public')
+                    ->imagePreviewHeight('250')
+                    ->panelLayout('integrated')
+                    ->enableDownload()
+                    ->enableOpen()
+                    ->disabled(fn($operation) => $operation === 'view'),
+
+
                 Forms\Components\Select::make('status')
                     ->options([
                         'pending' => 'Menunggu Verifikasi',
@@ -78,6 +88,26 @@ class PaymentResource extends Resource
                     ->label('Jumlah')
                     ->money('IDR')
                     ->sortable(),
+                Tables\Columns\TextColumn::make('proof_image')
+                    ->label('Bukti Pembayaran')
+                    ->html()
+                    ->formatStateUsing(function ($state) {
+                        if (!$state) {
+                            return '<span class="text-gray-400">Belum ada</span>';
+                        }
+
+                        $url = asset('storage/' . $state);
+
+                        return <<<HTML
+            <a href="{$url}" target="_blank" class="block">
+                <img src="{$url}"
+                     alt="Bukti Pembayaran"
+                     class="h-12 w-12 rounded-lg object-cover border border-gray-300 hover:opacity-80 transition" />
+            </a>
+        HTML;
+                    })
+                    ->alignCenter(),
+
                 Tables\Columns\TextColumn::make('payment_date')
                     ->label('Tgl Bayar')
                     ->date('d/m/Y')
@@ -89,7 +119,7 @@ class PaymentResource extends Resource
                         'danger' => 'rejected',
                     ])
                     ->formatStateUsing(function ($state) {
-                        return match($state) {
+                        return match ($state) {
                             'pending' => 'Menunggu',
                             'verified' => 'Terverifikasi',
                             'rejected' => 'Ditolak',
@@ -112,13 +142,13 @@ class PaymentResource extends Resource
                         Forms\Components\Select::make('billing_period_id')
                             ->label('Periode')
                             ->relationship('billingPeriod', 'id')
-                            ->getOptionLabelFromRecordUsing(fn ($record) => $record->period_name),
+                            ->getOptionLabelFromRecordUsing(fn($record) => $record->period_name),
                     ])
                     ->query(function (Builder $query, array $data): Builder {
                         return $query
                             ->when(
                                 $data['billing_period_id'],
-                                fn (Builder $query, $period): Builder => $query->where('billing_period_id', $period),
+                                fn(Builder $query, $period): Builder => $query->where('billing_period_id', $period),
                             );
                     }),
             ])
@@ -129,7 +159,7 @@ class PaymentResource extends Resource
                     ->label('Verifikasi')
                     ->icon('heroicon-o-check-circle')
                     ->color('success')
-                    ->visible(fn (Payment $record): bool => $record->status === 'pending')
+                    ->visible(fn(Payment $record): bool => $record->status === 'pending')
                     ->action(function (Payment $record) {
                         $record->update([
                             'status' => 'verified',
@@ -142,7 +172,7 @@ class PaymentResource extends Resource
                     ->label('Tolak')
                     ->icon('heroicon-o-x-circle')
                     ->color('danger')
-                    ->visible(fn (Payment $record): bool => $record->status === 'pending')
+                    ->visible(fn(Payment $record): bool => $record->status === 'pending')
                     ->form([
                         Forms\Components\Textarea::make('notes')
                             ->label('Alasan Penolakan')
